@@ -31,6 +31,11 @@
   var MOTIVOS_PERDA = ["Preço acima do esperado", "Comprou outro imóvel", "Financiamento não aprovado", "Desistiu da compra", "Sem retorno / sumiu", "Localização não agradou", "Fechou com outro corretor", "Outro motivo"];
 
   var negocios = [];
+  var atividades = [];
+  var contatos = [];
+  var viewAtual = "negocios";
+  var abaAtiv = "pendentes";
+  var periodo = 30;
   var editando = null; // negócio em edição (ou null para novo)
   var modoCadastro = false;
 
@@ -106,7 +111,15 @@
     if (r.error) { aviso("Não foi possível carregar os negócios: " + r.error.message); return; }
     aviso("");
     negocios = r.data || [];
-    desenhar();
+    var a = await sb.from("atividades")
+      .select("*, negocio:negocios(id,titulo,contato:contatos(nome))")
+      .order("vencimento", { ascending: true, nullsFirst: false });
+    if (a.error) aviso("Não foi possível carregar as atividades: " + a.error.message);
+    atividades = a.data || [];
+    var c = await sb.from("contatos").select("*, negocios(id)").order("nome");
+    if (c.error) aviso("Não foi possível carregar os contatos: " + c.error.message);
+    contatos = c.data || [];
+    renderView();
   }
   function aviso(t) { var a = $("aviso"); a.textContent = t; a.hidden = !t; }
 
@@ -147,7 +160,7 @@
     return t + "</div>";
   }
 
-  $("busca").addEventListener("input", desenhar);
+  $("busca").addEventListener("input", renderView);
 
   // arrastar e soltar
   var arrastando = null;
@@ -227,7 +240,11 @@
     if (l) l.style.display = $("f-etapa").value === "Perdido" ? "block" : "none";
   }
   $("f-etapa").addEventListener("change", atualizarMotivo);
-  $("btn-novo").addEventListener("click", function () { abrirModal(null); });
+  $("btn-novo").addEventListener("click", function () {
+    if (viewAtual === "atividades") abrirAtiv();
+    else if (viewAtual === "contatos") abrirContato(null);
+    else abrirModal(null);
+  });
   $("btn-cancelar").addEventListener("click", function () { $("modal").close(); });
 
   $("form-negocio").addEventListener("submit", async function (ev) {
@@ -274,5 +291,233 @@
     } catch (e) {
       setMsg(msg, "Não foi possível salvar: " + (e.message || e));
     } finally { $("btn-salvar").disabled = false; }
+  });
+
+  /* ---------- MENU E TELAS ---------- */
+  var TITULOS = { negocios: "Negócios", atividades: "Atividades", contatos: "Contatos", insights: "Insights", marketing: "Marketing", financeiro: "Financeiro", contratos: "Contratos", avaliacao: "Avaliação", busca: "Busca de imóveis" };
+  var IMPLEMENTADAS = { negocios: 1, atividades: 1, contatos: 1, insights: 1 };
+
+  function irPara(v) {
+    viewAtual = v;
+    $("menu").classList.remove("aberto");
+    renderView();
+  }
+  $("menu").addEventListener("click", function (e) {
+    var b = e.target.closest(".item"); if (b) irPara(b.dataset.view);
+  });
+  $("btn-menu").addEventListener("click", function () { $("menu").classList.toggle("aberto"); });
+
+  function renderView() {
+    document.querySelectorAll(".item").forEach(function (b) { b.classList.toggle("ativo", b.dataset.view === viewAtual); });
+    ["negocios", "atividades", "contatos", "insights", "breve"].forEach(function (v) {
+      var alvo = IMPLEMENTADAS[viewAtual] ? viewAtual : "breve";
+      $("v-" + v).hidden = v !== alvo;
+    });
+    $("titulo-view").textContent = TITULOS[viewAtual];
+    var bn = $("btn-novo");
+    bn.hidden = !(viewAtual === "negocios" || viewAtual === "atividades" || viewAtual === "contatos");
+    bn.textContent = viewAtual === "atividades" ? "+ Nova atividade" : viewAtual === "contatos" ? "+ Novo contato" : "+ Novo negócio";
+    $("busca").hidden = !(viewAtual === "negocios" || viewAtual === "contatos");
+    atualizarBadge();
+    if (viewAtual === "negocios") desenhar();
+    else if (viewAtual === "atividades") desenharAtividades();
+    else if (viewAtual === "contatos") desenharContatos();
+    else if (viewAtual === "insights") desenharInsights();
+    else desenharBreve();
+  }
+
+  function desenharBreve() {
+    $("v-breve").innerHTML = '<div class="breve"><h2>' + esc(TITULOS[viewAtual]) + '</h2><p>Esta tela ainda está em construção. Os dados dos seus negócios, atividades e contatos já estão disponíveis nas outras telas.</p></div>';
+  }
+
+  function fimDeHoje() { var d = new Date(); d.setHours(23, 59, 59, 999); return d; }
+  function atualizarBadge() {
+    var lim = fimDeHoje();
+    var n = atividades.filter(function (a) { return !a.concluida && a.vencimento && new Date(a.vencimento) <= lim; }).length;
+    var b = $("badge-atividades"); b.textContent = n; b.hidden = !n;
+  }
+  function dataBr(iso) {
+    if (!iso) return "Sem data";
+    return new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+  function linkWpp(tel) {
+    var d = String(tel || "").replace(/\D/g, "");
+    if (d.length < 10) return "";
+    if (d.length <= 11) d = "55" + d;
+    return "https://wa.me/" + d;
+  }
+
+  /* ---------- ATIVIDADES ---------- */
+  function desenharAtividades() {
+    var agora = new Date(), lim = fimDeHoje();
+    var grupos = {
+      pendentes: atividades.filter(function (a) { return !a.concluida; }),
+      atrasadas: atividades.filter(function (a) { return !a.concluida && a.vencimento && new Date(a.vencimento) < agora; }),
+      hoje: atividades.filter(function (a) { return !a.concluida && a.vencimento && new Date(a.vencimento) <= lim && new Date(a.vencimento) >= new Date(new Date().setHours(0, 0, 0, 0)); }),
+      concluidas: atividades.filter(function (a) { return a.concluida; })
+    };
+    var abas = [["pendentes", "Pendentes"], ["atrasadas", "Atrasadas"], ["hoje", "Hoje"], ["concluidas", "Concluídas"]];
+    var h = '<div class="titulo-sec"><div class="abas">' + abas.map(function (x) {
+      return '<button class="aba' + (abaAtiv === x[0] ? " ativa" : "") + '" data-aba="' + x[0] + '">' + x[1] + " (" + grupos[x[0]].length + ")</button>";
+    }).join("") + "</div></div>";
+    var lista = grupos[abaAtiv].slice();
+    if (abaAtiv === "concluidas") lista.reverse();
+    if (!lista.length) h += '<div class="lista"><div class="vazio">Nada por aqui.</div></div>';
+    else {
+      h += '<div class="lista">' + lista.map(function (a) {
+        var atrasada = !a.concluida && a.vencimento && new Date(a.vencimento) < agora;
+        var neg = a.negocio ? ((a.negocio.contato && a.negocio.contato.nome) || a.negocio.titulo) : "";
+        return '<div class="linha-item' + (a.concluida ? " feita" : "") + '"><input type="checkbox" data-id="' + esc(a.id) + '"' + (a.concluida ? " checked" : "") + ' aria-label="Concluir">' +
+          '<div class="corpo"><b>' + esc(a.titulo) + '</b><div class="sub2">' + esc(a.tipo || "") + (neg ? " · " + esc(neg) : "") + ' · <span class="' + (atrasada ? "atraso" : "") + '">' + esc(dataBr(a.vencimento)) + "</span></div>" +
+          (a.descricao ? '<div class="sub2">' + esc(a.descricao).replace(/\n/g, "<br>") + "</div>" : "") + "</div></div>";
+      }).join("") + "</div>";
+    }
+    $("v-atividades").innerHTML = h;
+  }
+  $("v-atividades").addEventListener("click", function (e) {
+    var ab = e.target.closest("[data-aba]");
+    if (ab) { abaAtiv = ab.dataset.aba; desenharAtividades(); }
+  });
+  $("v-atividades").addEventListener("change", async function (e) {
+    var cb = e.target.closest("input[type=checkbox]"); if (!cb) return;
+    var a = atividades.find(function (x) { return x.id === cb.dataset.id; }); if (!a) return;
+    var antes = a.concluida; a.concluida = cb.checked;
+    renderView();
+    var r = await sb.from("atividades").update({ concluida: a.concluida }).eq("id", a.id);
+    if (r.error) { a.concluida = antes; renderView(); aviso("Não foi possível atualizar a atividade: " + r.error.message); }
+  });
+
+  function abrirAtiv() {
+    $("a-tipo").value = "Tarefa"; $("a-titulo").value = ""; $("a-desc").value = ""; $("a-quando").value = "";
+    var ordenados = negocios.slice().sort(function (x, y) {
+      return ((x.contato && x.contato.nome) || x.titulo).localeCompare((y.contato && y.contato.nome) || y.titulo, "pt-BR");
+    });
+    $("a-negocio").innerHTML = '<option value="">(sem negócio)</option>' + ordenados.map(function (n) {
+      return '<option value="' + esc(n.id) + '">' + esc((n.contato && n.contato.nome) || n.titulo) + "</option>";
+    }).join("");
+    setMsg($("ativ-msg"), "");
+    $("modal-ativ").showModal(); $("a-titulo").focus();
+  }
+  $("a-cancelar").addEventListener("click", function () { $("modal-ativ").close(); });
+  $("form-ativ").addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    var t = $("a-titulo").value.trim();
+    if (!t) { setMsg($("ativ-msg"), "Informe o título."); return; }
+    var nid = $("a-negocio").value || null;
+    var neg = nid ? negocios.find(function (x) { return x.id === nid; }) : null;
+    var reg = {
+      tipo: $("a-tipo").value, titulo: t, descricao: $("a-desc").value.trim() || null,
+      vencimento: $("a-quando").value ? new Date($("a-quando").value).toISOString() : null,
+      negocio_id: nid, contato_id: neg ? neg.contato_id : null
+    };
+    $("a-salvar").disabled = true;
+    var r = await sb.from("atividades").insert(reg);
+    $("a-salvar").disabled = false;
+    if (r.error) { setMsg($("ativ-msg"), "Não foi possível salvar: " + r.error.message); return; }
+    $("modal-ativ").close(); await carregar();
+  });
+
+  /* ---------- CONTATOS ---------- */
+  var contatoEditando = null;
+  function desenharContatos() {
+    var q = $("busca").value.trim().toLowerCase();
+    var lista = contatos.filter(function (c) {
+      return !q || ((c.nome || "") + " " + (c.telefone || "") + " " + (c.email || "")).toLowerCase().indexOf(q) > -1;
+    });
+    var h = '<div class="titulo-sec"><h2>' + lista.length + " contato" + (lista.length === 1 ? "" : "s") + "</h2></div>";
+    if (!lista.length) h += '<div class="lista"><div class="vazio">Nenhum contato encontrado.</div></div>';
+    else h += '<div class="lista">' + lista.map(function (c) {
+      var w = linkWpp(c.telefone), nn = (c.negocios || []).length;
+      return '<div class="linha-item clicavel" data-id="' + esc(c.id) + '"><div class="corpo"><b>' + esc(c.nome) + '</b><div class="sub2">' +
+        esc([c.telefone, c.email].filter(Boolean).join(" · ") || "Sem telefone ou e-mail") + (nn ? " · " + nn + " negócio" + (nn > 1 ? "s" : "") : "") + "</div></div>" +
+        (w ? '<a class="wpp" href="' + esc(w) + '" target="_blank" rel="noopener" data-wpp>WhatsApp</a>' : "") + "</div>";
+    }).join("") + "</div>";
+    $("v-contatos").innerHTML = h;
+  }
+  $("v-contatos").addEventListener("click", function (e) {
+    if (e.target.closest("[data-wpp]")) return;
+    var l = e.target.closest(".linha-item"); if (!l) return;
+    var c = contatos.find(function (x) { return x.id === l.dataset.id; });
+    if (c) abrirContato(c);
+  });
+  function abrirContato(c) {
+    contatoEditando = c;
+    $("c-titulo").textContent = c ? "Editar contato" : "Novo contato";
+    $("c-nome").value = c ? c.nome || "" : ""; $("c-telefone").value = c ? c.telefone || "" : "";
+    $("c-email").value = c ? c.email || "" : ""; $("c-obs").value = c ? c.observacoes || "" : "";
+    setMsg($("contato-msg"), "");
+    $("modal-contato").showModal(); $("c-nome").focus();
+  }
+  $("c-cancelar").addEventListener("click", function () { $("modal-contato").close(); });
+  $("form-contato").addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    var nome = $("c-nome").value.trim();
+    if (!nome) { setMsg($("contato-msg"), "Informe o nome."); return; }
+    var reg = { nome: nome, telefone: $("c-telefone").value.trim() || null, email: $("c-email").value.trim() || null, observacoes: $("c-obs").value.trim() || null };
+    $("c-salvar").disabled = true;
+    var r = contatoEditando ? await sb.from("contatos").update(reg).eq("id", contatoEditando.id) : await sb.from("contatos").insert(reg);
+    $("c-salvar").disabled = false;
+    if (r.error) { setMsg($("contato-msg"), "Não foi possível salvar: " + r.error.message); return; }
+    $("modal-contato").close(); await carregar();
+  });
+
+  /* ---------- INSIGHTS ---------- */
+  function contar(lista, fn) {
+    var m = {};
+    lista.forEach(function (n) { var k = fn(n); if (k) m[k] = (m[k] || 0) + 1; });
+    return Object.keys(m).map(function (k) { return [k, m[k]]; }).sort(function (a, b) { return b[1] - a[1]; });
+  }
+  function barras(pares, max, cls) {
+    if (!pares.length) return '<div class="vazio">Sem dados no período.</div>';
+    var mx = max || Math.max.apply(null, pares.map(function (p) { return p[1]; })) || 1;
+    return pares.map(function (p) {
+      var c = typeof cls === "function" ? cls(p[0]) : (cls || "");
+      return '<div class="barra"><span class="nome" title="' + esc(p[0]) + '">' + esc(p[0]) + '</span><span class="trilho"><span class="preench ' + c + '" style="width:' + Math.max(2, Math.round(p[1] / mx * 100)) + '%"></span></span><b>' + p[1] + "</b></div>";
+    }).join("");
+  }
+  function desenharInsights() {
+    var corte = periodo ? Date.now() - periodo * 86400000 : 0;
+    var L = negocios.filter(function (n) { return new Date(n.criado_em).getTime() >= corte; });
+    var abertos = L.filter(function (n) { return n.status === "aberto"; });
+    var ganhos = L.filter(function (n) { return n.status === "ganho"; });
+    var perdidos = L.filter(function (n) { return n.status === "perdido"; });
+    var com = function (n) { return Number((n.campos || {}).comissao) || 0; };
+    var soma = function (l, f) { return l.reduce(function (s, n) { return s + f(n); }, 0); };
+    var conv = L.length ? (ganhos.length / L.length * 100) : 0;
+    var agora = new Date();
+    var atrasadas = atividades.filter(function (a) { return !a.concluida && a.vencimento && new Date(a.vencimento) < agora; }).length;
+    var ops = [[0, "Todo o período"], [7, "7 dias"], [30, "30 dias"], [90, "90 dias"]];
+    var h = '<div class="titulo-sec"><div class="abas">' + ops.map(function (o) {
+      return '<button class="aba' + (periodo === o[0] ? " ativa" : "") + '" data-periodo="' + o[0] + '">' + o[1] + "</button>";
+    }).join("") + '</div><small style="color:var(--mut)">Leads criados no período selecionado</small></div>';
+    h += '<div class="kpis">' +
+      '<div class="kpi"><small>Leads no período</small><b>' + L.length + "</b></div>" +
+      '<div class="kpi"><small>Em andamento</small><b>' + abertos.length + "</b></div>" +
+      '<div class="kpi ok"><small>Negócios ganhos</small><b>' + ganhos.length + "</b></div>" +
+      '<div class="kpi bad"><small>Negócios perdidos</small><b>' + perdidos.length + "</b></div>" +
+      '<div class="kpi"><small>Conversão (ganhos ÷ leads)</small><b>' + conv.toFixed(1).replace(".", ",") + "%</b></div>" +
+      '<div class="kpi"><small>Valor em negociação</small><b>' + brl(soma(abertos, function (n) { return Number(n.valor) || 0; })) + "</b></div>" +
+      '<div class="kpi ok"><small>Comissão ganha</small><b>' + brl(soma(ganhos, com)) + "</b></div>" +
+      '<div class="kpi"><small>Comissão prevista (em andamento)</small><b>' + brl(soma(abertos, com)) + "</b></div>" +
+      '<div class="kpi' + (atrasadas ? " bad" : "") + '"><small>Atividades atrasadas</small><b>' + atrasadas + "</b></div></div>";
+    var porEtapa = ETAPAS.map(function (e) { return [e, L.filter(function (n) { return n.etapa === e; }).length]; });
+    var temp = contar(abertos, function (n) { return (n.campos || {}).temperatura; });
+    var canal = contar(L, function (n) { return (n.campos || {}).canal; });
+    var camp = contar(L, function (n) { return (n.campos || {}).campanha; }).slice(0, 6);
+    var tipo = contar(L, function (n) { return (n.campos || {}).tipo_imovel; }).slice(0, 6);
+    var motivos = contar(perdidos, function (n) { return n.motivo_perda; });
+    var cor = function (k) { return k === "Ganho" ? "ganho" : k === "Perdido" ? "perdido" : ""; };
+    h += '<div class="paineis">' +
+      '<div class="painel"><h3>Funil por etapa</h3>' + barras(porEtapa, 0, cor) + "</div>" +
+      '<div class="painel"><h3>Temperatura (em andamento)</h3>' + barras(temp) + "</div>" +
+      '<div class="painel"><h3>Origem dos leads (canal)</h3>' + barras(canal) + "</div>" +
+      '<div class="painel"><h3>Campanhas que mais trazem lead</h3>' + barras(camp) + "</div>" +
+      '<div class="painel"><h3>Tipo de imóvel</h3>' + barras(tipo) + "</div>" +
+      '<div class="painel"><h3>Motivos de perda</h3>' + (motivos.length ? barras(motivos, 0, "perdido") : '<div class="vazio">Nenhum motivo registrado.</div>') + "</div></div>";
+    $("v-insights").innerHTML = h;
+  }
+  $("v-insights").addEventListener("click", function (e) {
+    var p = e.target.closest("[data-periodo]");
+    if (p) { periodo = Number(p.dataset.periodo); desenharInsights(); }
   });
 })();

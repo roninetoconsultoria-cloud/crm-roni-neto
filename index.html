@@ -22,16 +22,27 @@
 </main>
 
 <!-- APP -->
-<div id="tela-app" hidden>
-  <header class="topo">
-    <strong>CRM Roni Neto</strong>
-    <input id="busca" type="search" placeholder="Buscar por nome ou telefone">
-    <button class="btn primario" id="btn-novo">+ Novo negócio</button>
-    <span id="usuario" class="usuario"></span>
-    <button class="btn" id="btn-sair">Sair</button>
-  </header>
-  <div id="aviso" class="aviso" hidden></div>
-  <section id="quadro" class="quadro" aria-label="Funil de vendas"></section>
+<div id="tela-app" class="app" hidden>
+  <aside id="menu" class="menu">
+    <div class="marca"><strong>RONI NETO</strong><span>IMÓVEIS</span><small>COMPRA · VENDA · LOCAÇÃO</small></div>
+    <nav><button class="item" data-view="negocios"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg><span>Negócios</span></button><button class="item" data-view="atividades"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg><span>Atividades</span><em id="badge-atividades" class="badge" hidden></em></button><button class="item" data-view="contatos"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span>Contatos</span></button><button class="item" data-view="insights"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V10M12 21V4M19 21v-8"/></svg><span>Insights</span></button><button class="item" data-view="marketing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h4l8 5V5L7 10z"/><path d="M18 9a4 4 0 010 6"/></svg><span>Marketing</span></button><button class="item" data-view="financeiro"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/></svg><span>Financeiro</span></button><button class="item" data-view="contratos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg><span>Contratos</span></button><button class="item" data-view="avaliacao"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 20V12M12 20V6M17 20v-5"/></svg><span>Avaliação</span></button><button class="item" data-view="busca"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>Busca de imóveis</span></button></nav>
+  </aside>
+  <div class="principal">
+    <header class="topo">
+      <button class="btn so-mobile" id="btn-menu" aria-label="Menu">☰</button>
+      <strong id="titulo-view">Negócios</strong>
+      <input id="busca" type="search" placeholder="Buscar por nome ou telefone">
+      <button class="btn primario" id="btn-novo">+ Novo negócio</button>
+      <span id="usuario" class="usuario"></span>
+      <button class="btn" id="btn-sair">Sair</button>
+    </header>
+    <div id="aviso" class="aviso" hidden></div>
+    <section id="v-negocios" class="view"><div id="quadro" class="quadro" aria-label="Funil de vendas"></div></section>
+    <section id="v-atividades" class="view" hidden></section>
+    <section id="v-contatos" class="view" hidden></section>
+    <section id="v-insights" class="view" hidden></section>
+    <section id="v-breve" class="view" hidden></section>
+  </div>
 </div>
 
 <!-- MODAL -->
@@ -53,6 +64,35 @@
       <button type="button" class="btn" id="btn-cancelar">Cancelar</button>
       <button type="submit" class="btn primario" id="btn-salvar">Salvar</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="modal-ativ">
+  <form id="form-ativ" method="dialog" novalidate>
+    <h2>Nova atividade</h2>
+    <div class="grade">
+      <label>Tipo<select id="a-tipo"><option>Tarefa</option><option>WhatsApp</option><option>Chamada</option><option>Visita</option><option>Reunião</option></select></label>
+      <label>Título *<input id="a-titulo" required></label>
+      <label>Negócio<select id="a-negocio"></select></label>
+      <label>Data e hora<input id="a-quando" type="datetime-local"></label>
+    </div>
+    <label>Descrição<textarea id="a-desc" rows="3"></textarea></label>
+    <p id="ativ-msg" class="msg" role="alert"></p>
+    <div class="acoes"><button type="button" class="btn" id="a-cancelar">Cancelar</button><button type="submit" class="btn primario" id="a-salvar">Salvar</button></div>
+  </form>
+</dialog>
+
+<dialog id="modal-contato">
+  <form id="form-contato" method="dialog" novalidate>
+    <h2 id="c-titulo">Contato</h2>
+    <div class="grade">
+      <label>Nome *<input id="c-nome" required></label>
+      <label>Telefone / WhatsApp<input id="c-telefone" inputmode="tel"></label>
+      <label>E-mail<input id="c-email" type="email"></label>
+    </div>
+    <label>Observações<textarea id="c-obs" rows="4"></textarea></label>
+    <p id="contato-msg" class="msg" role="alert"></p>
+    <div class="acoes"><button type="button" class="btn" id="c-cancelar">Cancelar</button><button type="submit" class="btn primario" id="c-salvar">Salvar</button></div>
   </form>
 </dialog>
 
