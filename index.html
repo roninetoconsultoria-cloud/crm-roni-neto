@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CRM Roni Neto</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- LOGIN -->
+<main id="tela-login" class="login" hidden>
+  <form id="form-login" class="login-card" novalidate>
+    <h1>CRM Roni Neto</h1>
+    <p class="sub">Funil de vendas para corretores de imóveis</p>
+    <label>E-mail<input id="login-email" type="email" autocomplete="email" required></label>
+    <label>Senha<input id="login-senha" type="password" autocomplete="current-password" minlength="6" required></label>
+    <p id="login-msg" class="msg" role="alert"></p>
+    <button type="submit" class="btn primario" id="btn-entrar">Entrar</button>
+    <button type="button" class="btn link" id="btn-trocar">Não tenho conta — criar conta</button>
+  </form>
+</main>
+
+<!-- APP -->
+<div id="tela-app" hidden>
+  <header class="topo">
+    <strong>CRM Roni Neto</strong>
+    <input id="busca" type="search" placeholder="Buscar por nome ou telefone">
+    <button class="btn primario" id="btn-novo">+ Novo negócio</button>
+    <span id="usuario" class="usuario"></span>
+    <button class="btn" id="btn-sair">Sair</button>
+  </header>
+  <div id="aviso" class="aviso" hidden></div>
+  <section id="quadro" class="quadro" aria-label="Funil de vendas"></section>
+</div>
+
+<!-- MODAL -->
+<dialog id="modal">
+  <form id="form-negocio" method="dialog" novalidate>
+    <h2 id="modal-titulo">Novo negócio</h2>
+    <div class="grade">
+      <label>Nome do contato *<input id="f-nome" required></label>
+      <label>Telefone / WhatsApp<input id="f-telefone" inputmode="tel"></label>
+      <label>E-mail<input id="f-email" type="email"></label>
+      <label>Título do negócio<input id="f-titulo" placeholder="Ex.: Apto 3 quartos Savassi"></label>
+      <label>Valor do negócio (R$)<input id="f-valor" inputmode="decimal" placeholder="0,00"></label>
+      <label>Etapa<select id="f-etapa"></select></label>
+    </div>
+    <div class="grade" id="campos-extras"></div>
+    <label>Observação<textarea id="f-obs" rows="3"></textarea></label>
+    <p id="modal-msg" class="msg" role="alert"></p>
+    <div class="acoes">
+      <button type="button" class="btn" id="btn-cancelar">Cancelar</button>
+      <button type="submit" class="btn primario" id="btn-salvar">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
